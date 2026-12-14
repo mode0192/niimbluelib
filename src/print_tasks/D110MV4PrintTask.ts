@@ -1,6 +1,7 @@
 import { EncodedImage } from "../utils";
 import { HeartbeatType, NiimbotPacket, PacketGenerator, LabelType, PageColorType } from "../packets";
 import { AbstractPrintTask } from "./AbstractPrintTask";
+import { sendB1ProVerifiedPage } from "./b1ProRowRecovery";
 
 /**
  * @category Print tasks
@@ -45,9 +46,19 @@ export class D110MV4PrintTask extends AbstractPrintTask {
     statusPacket.oneWay = true;
     await this.protocol.send(statusPacket);
 
+    const sizePacket = PacketGenerator.setPageSize13b(image.rows, image.cols, quantity ?? 1, this.printOptions.cutHeight, this.printOptions.cutType);
+    const printer = this.protocol.getClient().getPrinterInfo();
+
+    // Keep the experimental recovery specific to the verified model/firmware.
+    if (printer.modelId === 0x1001 && printer.softwareVersion?.split("/")[0] === "2.18" &&
+      (image.pageColor === PageColorType.SingleColor || image.pageColor === PageColorType.Grayscale)) {
+      return sendB1ProVerifiedPage(this.protocol, image, sizePacket, this.printheadPixels(),
+        this.printOptions.pageTimeoutMs, this.makePacketProgressCallback());
+    }
+
     return this.protocol.sendAll(
       [
-        PacketGenerator.setPageSize13b(image.rows, image.cols, quantity ?? 1, this.printOptions.cutHeight, this.printOptions.cutType),
+        sizePacket,
         ...PacketGenerator.writeImageData(image, { printheadPixels: this.printheadPixels() }),
         PacketGenerator.pageEnd(),
       ],
