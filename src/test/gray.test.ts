@@ -48,6 +48,37 @@ describe("Grayscale packet generator", () => {
     deepStrictEqual(bytes(pkt.data), [0x86, 0x00, 0x00, 0x01, 0x02, 0x20, 0x00, 0x55]);
   });
 
+  test("avoids a first run at packed byte one on B1 Pro firmware", () => {
+    const pkt = PacketGenerator.printGrayRow(0, 1, new Uint8Array([
+      0x12, 0x55, 0x55, 0x55, 0x55, 0x34, 0x67, 0x89,
+    ]));
+
+    // The short run remains literal instead of overwriting the initial byte.
+    deepStrictEqual(bytes(pkt.data), [
+      0x86, 0x00, 0x00, 0x01, 0x00, 0x12, 0x55, 0x55, 0x55, 0x55, 0x34, 0x67, 0x89,
+    ]);
+  });
+
+  test("resumes compression at packed byte two when the run is long enough", () => {
+    const pkt = PacketGenerator.printGrayRow(0, 1, new Uint8Array([
+      0x12, 0x55, 0x55, 0x55, 0x55, 0x55, 0x34,
+    ]));
+
+    deepStrictEqual(bytes(pkt.data), [
+      0x86, 0x00, 0x00, 0x01, 0x02, 0x08, 0x02, 0x12, 0x55, 0x55, 0x34,
+    ]);
+  });
+
+  test("retains a run at byte one when a previous run exists", () => {
+    const pkt = PacketGenerator.printGrayRow(0, 1, new Uint8Array([
+      0x55, 0x55, 0x55, 0x55, 0x66, 0x66, 0x66, 0x66,
+    ]));
+
+    deepStrictEqual(bytes(pkt.data), [
+      0x86, 0x00, 0x00, 0x01, 0x04, 0x08, 0x00, 0x08, 0x01, 0x55, 0x66,
+    ]);
+  });
+
   test("rejects invalid repeat counts", () => {
     throws(() => PacketGenerator.printGrayRow(0, 0, new Uint8Array([0])), /1\.\.255/);
     throws(() => PacketGenerator.printGrayRow(0, 256, new Uint8Array([0])), /1\.\.255/);

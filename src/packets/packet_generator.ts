@@ -413,6 +413,12 @@ export class PacketGenerator {
       }
 
       const at = packed.length - 1;
+      // B1 Pro firmware 2.18 can misdecode a first run at packed byte 1.
+      // Keep this byte literal and allow compression to resume at the next byte.
+      if (runs.length === 0 && at === 1) {
+        continue;
+      }
+
       runs.push((count + 2) | ((at >> 8) & 1));
       runs.push(at & 0xff);
 
